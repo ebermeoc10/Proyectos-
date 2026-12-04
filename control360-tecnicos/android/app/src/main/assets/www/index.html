@@ -215,7 +215,7 @@ function mostrar(p) {
   window.scrollTo(0, 0);
   if (p === 'inicio') { pintarEstado(); cargarOrdenes(); cargarFichas(); cargarCaja(); }
 }
-window.atras = () => { if (pantalla === 'terminar' || pantalla === 'cliente' || pantalla === 'gasto') { mostrar('inicio'); return true; } return false; };
+window.atras = () => { if (pantalla === 'terminar' || pantalla === 'cliente' || pantalla === 'gasto') { if (pantalla !== 'terminar') borrarBorrador(); mostrar('inicio'); return true; } return false; };
 
 /* ---- login ---- */
 $('#l-avanzado').onclick = e => { e.preventDefault(); $('#l-serv-caja').classList.toggle('oculto'); };
@@ -362,7 +362,7 @@ $('#c-red').onchange = () => $('#c-ext').classList.toggle('oculto', $('#c-red').
 function tomarUbicacion() {
   const u = N.ubicacion();
   if (u) { const [la, ln] = u.split(','); FICHA.lat = +la; FICHA.lng = +ln;
-           $('#c-ubi').textContent = (+la).toFixed(5) + ', ' + (+ln).toFixed(5) + ' ✓'; }
+           $('#c-ubi').textContent = (+la).toFixed(5) + ', ' + (+ln).toFixed(5) + ' ✓'; guardarBorrador(); }
   else { $('#c-ubi').textContent = 'Sin GPS todavía. Salga al aire libre y toque de nuevo.'; }
 }
 function abrirFicha(tipo, datos) {
@@ -381,7 +381,7 @@ function abrirFicha(tipo, datos) {
 }
 $('#i-nuevo').onclick = () => abrirFicha('nuevo');
 $('#i-actualizar').onclick = () => abrirFicha('actualizar');
-$('#c-cancelar').onclick = () => mostrar('inicio');
+$('#c-cancelar').onclick = () => { borrarBorrador(); mostrar('inicio'); };
 $('#c-ubi-btn').onclick = tomarUbicacion;
 let tBuscar = null, CLIENTES = [];
 $('#c-buscar').oninput = () => {
@@ -399,25 +399,32 @@ $('#c-buscar').oninput = () => {
       FICHA.cliente_id = c.id;
       CAMPOS.forEach(k => $('#c-' + k).value = c[k] || '');
       $('#c-elegido').textContent = 'Cliente: ' + c.nombre + '. Cambie solo lo que haga falta.';
-      $('#c-buscar-caja').classList.add('oculto'); $('#c-form').classList.remove('oculto');
+      $('#c-buscar-caja').classList.add('oculto'); $('#c-form').classList.remove('oculto'); guardarBorrador();
     });
   }, 400);
 };
-$('#c-foto').onchange = () => {
-  const f = $('#c-foto').files[0];
-  if (!f) return;
+/* Achica la foto y la deja lista. Sirve para la cámara normal y para la foto que Android
+   entrega después de cerrar la app (window.fotoRecuperada). */
+function procesarFoto(src, destino, alFinal) {
   const img = new Image();
   img.onload = () => {
     const k = Math.min(1, 1600 / Math.max(img.width, img.height));
     const cv = document.createElement('canvas');
     cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
     cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
-    FICHA.foto = cv.toDataURL('image/jpeg', 0.8);
-    $('#c-prev').src = FICHA.foto; $('#c-prev').classList.remove('oculto');
-    URL.revokeObjectURL(img.src);
+    const dato = cv.toDataURL('image/jpeg', 0.8);
+    if (destino === 'g') { GASTO_FOTO = dato; $('#g-prev').src = dato; $('#g-prev').classList.remove('oculto'); guardarBorrador(); }
+    else if (FICHA) { FICHA.foto = dato; $('#c-prev').src = dato; $('#c-prev').classList.remove('oculto'); guardarBorrador(); }
+    alFinal && alFinal();
   };
-  img.onerror = () => { $('#c-msg').textContent = 'No se pudo leer la foto.'; };
-  img.src = URL.createObjectURL(f);
+  img.onerror = () => { $(destino === 'g' ? '#g-msg' : '#c-msg').textContent = 'No se pudo leer la foto. Tómela de nuevo.'; alFinal && alFinal(); };
+  img.src = src;
+}
+$('#c-foto').onchange = () => {
+  const f = $('#c-foto').files[0];
+  if (!f) return;
+  const u = URL.createObjectURL(f);
+  procesarFoto(u, 'c', () => URL.revokeObjectURL(u));
 };
 $('#c-enviar').onclick = async () => {
   const datos = { tipo: FICHA.tipo, cliente_id: FICHA.cliente_id, orden_id: FICHA.orden_id,
@@ -429,7 +436,7 @@ $('#c-enviar').onclick = async () => {
   if (datos.red === 'external' && !datos.usuario_ext && !datos.ip) { $('#c-msg').textContent = 'Ponga el usuario o la IP.'; return; }
   if (!datos.foto && !confirm('¿Enviar sin foto de la casa?')) return;
   $('#c-enviar').disabled = true; $('#c-msg').style.color = 'var(--suave)'; $('#c-msg').textContent = 'Enviando…';
-  try { await pedir('POST', '/api/fichas', datos); $('#c-msg').textContent = ''; mostrar('inicio'); }
+  try { await pedir('POST', '/api/fichas', datos); $('#c-msg').textContent = ''; borrarBorrador(); mostrar('inicio'); }
   catch (e) { $('#c-msg').style.color = ''; $('#c-msg').textContent = e.message; }
   $('#c-enviar').disabled = false;
 };
@@ -455,22 +462,12 @@ function abrirGasto() {
   $('#g-foto').value = ''; $('#g-prev').classList.add('oculto'); $('#g-msg').textContent = '';
   mostrar('gasto');
 }
-$('#g-cancelar').onclick = () => mostrar('inicio');
+$('#g-cancelar').onclick = () => { borrarBorrador(); mostrar('inicio'); };
 $('#g-foto').onchange = () => {
   const f = $('#g-foto').files[0];
   if (!f) return;
-  const img = new Image();
-  img.onload = () => {
-    const k = Math.min(1, 1600 / Math.max(img.width, img.height));
-    const cv = document.createElement('canvas');
-    cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
-    cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
-    GASTO_FOTO = cv.toDataURL('image/jpeg', 0.8);
-    $('#g-prev').src = GASTO_FOTO; $('#g-prev').classList.remove('oculto');
-    URL.revokeObjectURL(img.src);
-  };
-  img.onerror = () => { $('#g-msg').textContent = 'No se pudo leer la foto.'; };
-  img.src = URL.createObjectURL(f);
+  const u = URL.createObjectURL(f);
+  procesarFoto(u, 'g', () => URL.revokeObjectURL(u));
 };
 $('#g-enviar').onclick = async () => {
   const monto = $('#g-monto').value.trim().replace(',', '.');
@@ -479,7 +476,7 @@ $('#g-enviar').onclick = async () => {
   const datos = { tipo: $('#g-tipo').value, monto, nota: $('#g-nota').value.trim(), foto: GASTO_FOTO };
   const u = N.ubicacion(); if (u) { const [la, ln] = u.split(','); datos.lat = +la; datos.lng = +ln; }
   $('#g-enviar').disabled = true; $('#g-msg').style.color = 'var(--suave)'; $('#g-msg').textContent = 'Enviando…';
-  try { await pedir('POST', '/api/gastos', datos); $('#g-msg').textContent = ''; mostrar('inicio'); }
+  try { await pedir('POST', '/api/gastos', datos); $('#g-msg').textContent = ''; borrarBorrador(); mostrar('inicio'); }
   catch (e) { $('#g-msg').style.color = ''; $('#g-msg').textContent = e.message; }
   $('#g-enviar').disabled = false;
 };
@@ -493,10 +490,54 @@ async function cargarFichas() {
     ${f.nota_oficina ? `<p>${esc(f.nota_oficina)}</p>` : ''}</div>`).join('');
 }
 
+/* ---- borrador: si Android cierra la app al abrir la cámara, no se pierde lo escrito ---- */
+function guardarBorrador() {
+  try {
+    if (pantalla === 'cliente' && FICHA) {
+      const campos = {}; CAMPOS.forEach(k => campos[k] = $('#c-' + k).value);
+      localStorage.setItem('borrador', JSON.stringify({ p: 'cliente', FICHA, campos, red: $('#c-red').value,
+        elegido: $('#c-elegido').textContent, form: !$('#c-form').classList.contains('oculto') }));
+    } else if (pantalla === 'gasto') {
+      localStorage.setItem('borrador', JSON.stringify({ p: 'gasto', foto: GASTO_FOTO, tipo: $('#g-tipo').value,
+        monto: $('#g-monto').value, nota: $('#g-nota').value }));
+    }
+  } catch (e) { /* sin espacio: se sigue sin borrador */ }
+}
+function borrarBorrador() { try { localStorage.removeItem('borrador'); } catch (e) {} }
+function restaurarBorrador() {
+  let b; try { b = JSON.parse(localStorage.getItem('borrador') || 'null'); } catch (e) { b = null; }
+  if (!b) return false;
+  if (b.p === 'cliente') {
+    abrirFicha(b.FICHA.tipo, b.campos);
+    FICHA = b.FICHA; $('#c-red').value = b.red || 'orange';
+    $('#c-ext').classList.toggle('oculto', $('#c-red').value !== 'external');
+    $('#c-elegido').textContent = b.elegido || '';
+    if (b.form) { $('#c-buscar-caja').classList.add('oculto'); $('#c-form').classList.remove('oculto'); }
+    if (FICHA.lat != null) $('#c-ubi').textContent = (+FICHA.lat).toFixed(5) + ', ' + (+FICHA.lng).toFixed(5) + ' ✓';
+    if (FICHA.foto) { $('#c-prev').src = FICHA.foto; $('#c-prev').classList.remove('oculto'); }
+    return true;
+  }
+  if (b.p === 'gasto') {
+    abrirGasto(); $('#g-tipo').value = b.tipo; $('#g-monto').value = b.monto; $('#g-nota').value = b.nota;
+    GASTO_FOTO = b.foto || ''; if (GASTO_FOTO) { $('#g-prev').src = GASTO_FOTO; $('#g-prev').classList.remove('oculto'); }
+    return true;
+  }
+  return false;
+}
+['#p-cliente', '#p-gasto'].forEach(id => $(id).addEventListener('input', guardarBorrador));
+$('label[for=c-foto]').addEventListener('click', () => { try { localStorage.setItem('foto_para', 'c'); } catch (e) {} guardarBorrador(); });
+$('label[for=g-foto]').addEventListener('click', () => { try { localStorage.setItem('foto_para', 'g'); } catch (e) {} guardarBorrador(); });
+window.fotoRecuperada = dato => {
+  let para = 'c'; try { para = localStorage.getItem('foto_para') || 'c'; } catch (e) {}
+  if (para === 'g' && pantalla !== 'gasto') restaurarBorrador();
+  if (para !== 'g' && pantalla !== 'cliente') restaurarBorrador();
+  procesarFoto(dato, para);
+};
 /* ---- arranque ---- */
 const e0 = estado();
 $('#l-servidor').value = e0.servidor || DEF_SERVIDOR;
 mostrar(e0.logueado ? 'inicio' : 'login');
+if (e0.logueado) restaurarBorrador();
 </script>
 </body>
 </html>

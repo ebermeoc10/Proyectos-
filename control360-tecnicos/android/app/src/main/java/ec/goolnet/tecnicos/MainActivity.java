@@ -2,6 +2,7 @@ package ec.goolnet.tecnicos;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -12,6 +13,9 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.PowerManager;
 import android.provider.Settings;
+import android.util.Base64;
+import android.view.WindowInsets;
+import android.widget.FrameLayout;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient.FileChooserParams;
@@ -22,7 +26,10 @@ import android.webkit.WebViewClient;
 
 import org.json.JSONObject;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStream;
 import androidx.core.content.FileProvider;
 
 public class MainActivity extends Activity {
@@ -33,26 +40,43 @@ public class MainActivity extends Activity {
     private WebView web;
     private ValueCallback<Uri[]> fotoCallback;
     private Uri fotoCamara;
+    private String fotoPendiente;   // foto tomada mientras Android cerró la app (se entrega al cargar la página)
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         getWindow().setStatusBarColor(0xFF3B7A8C);
+        if (b != null && b.getString("fotoCamara") != null) fotoCamara = Uri.parse(b.getString("fotoCamara"));
         web = new WebView(this);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
-        web.setWebViewClient(new WebViewClient());
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageFinished(WebView v, String url) { entregarFotoPendiente(); }
+        });
         web.setWebChromeClient(new WebChromeClient() {
             @Override
             public boolean onShowFileChooser(WebView w, ValueCallback<Uri[]> cb, FileChooserParams params) {
                 if (fotoCallback != null) fotoCallback.onReceiveValue(null);
                 fotoCallback = cb;
-                return elegirFoto();
+                return elegirFoto(params != null && params.isCaptureEnabled());
             }
         });
         web.addJavascriptInterface(new Puente(), "Nativo");
-        setContentView(web);
+        // Android 15 dibuja la app detrás de las barras y del teclado: se deja espacio para que
+        // el teclado no tape los campos que el técnico está llenando.
+        FrameLayout caja = new FrameLayout(this);
+        caja.setBackgroundColor(0xFF3B7A8C);
+        caja.addView(web, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        if (Build.VERSION.SDK_INT >= 30) {
+            caja.setOnApplyWindowInsetsListener((v, ins) -> {
+                android.graphics.Insets i = ins.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.ime());
+                v.setPadding(i.left, i.top, i.right, i.bottom);
+                return WindowInsets.CONSUMED;
+            });
+        }
+        setContentView(caja);
         web.loadUrl("file:///android_asset/www/index.html");
         if (Prefs.logueado(this)) Programador.iniciarSiToca(this);
     }
@@ -80,22 +104,29 @@ public class MainActivity extends Activity {
 
     // ------------------------------------------------------------ foto de la casa
 
-    /** Abre la cámara (o la galería) para la foto de la casa. */
-    private boolean elegirFoto() {
+    /** Abre la cámara (o la galería) para la foto. */
+    private boolean elegirFoto(boolean soloCamara) {
         try {
             File dir = new File(getCacheDir(), "fotos");
             if (!dir.exists()) dir.mkdirs();
             File[] viejas = dir.listFiles();
             if (viejas != null) for (File f : viejas) f.delete();
-            File archivo = new File(dir, "casa_" + System.currentTimeMillis() + ".jpg");
+            File archivo = new File(dir, "foto_" + System.currentTimeMillis() + ".jpg");
             fotoCamara = FileProvider.getUriForFile(this, getPackageName() + ".fotos", archivo);
             Intent camara = new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE);
             camara.putExtra(android.provider.MediaStore.EXTRA_OUTPUT, fotoCamara);
+            // El permiso de escribir la foto tiene que ir en ClipData; si no, varias cámaras
+            // (Samsung, Xiaomi, Oppo) no pueden guardarla y la foto se pierde.
+            camara.setClipData(ClipData.newRawUri("foto", fotoCamara));
             camara.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            if (soloCamara && camara.resolveActivity(getPackageManager()) != null) {
+                startActivityForResult(camara, ELEGIR_FOTO);
+                return true;
+            }
             Intent galeria = new Intent(Intent.ACTION_GET_CONTENT);
             galeria.addCategory(Intent.CATEGORY_OPENABLE);
             galeria.setType("image/*");
-            Intent elegir = Intent.createChooser(galeria, "Foto de la casa");
+            Intent elegir = Intent.createChooser(galeria, "Foto");
             elegir.putExtra(Intent.EXTRA_INITIAL_INTENTS, new Intent[]{camara});
             startActivityForResult(elegir, ELEGIR_FOTO);
             return true;
@@ -107,19 +138,51 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        if (fotoCamara != null) out.putString("fotoCamara", fotoCamara.toString());
+    }
+
+    @Override
     protected void onActivityResult(int code, int res, Intent data) {
         super.onActivityResult(code, res, data);
-        if (code != ELEGIR_FOTO || fotoCallback == null) return;
-        Uri[] r = null;
+        if (code != ELEGIR_FOTO) return;
+        Uri r = null;
         if (res == RESULT_OK) {
-            if (data != null && data.getData() != null) r = new Uri[]{data.getData()};
+            if (data != null && data.getData() != null) r = data.getData();
             else if (fotoCamara != null) {
                 File f = new File(new File(getCacheDir(), "fotos"), fotoCamara.getLastPathSegment());
-                if (f.length() > 0) r = new Uri[]{fotoCamara};
+                if (f.length() > 0) r = fotoCamara;
             }
         }
-        fotoCallback.onReceiveValue(r);
-        fotoCallback = null;
+        if (fotoCallback != null) {
+            fotoCallback.onReceiveValue(r == null ? null : new Uri[]{r});
+            fotoCallback = null;
+        } else if (r != null) {
+            // Android cerró la app mientras la cámara estaba abierta: se entrega la foto a la página
+            fotoPendiente = leerComoDataUrl(r);
+            entregarFotoPendiente();
+        }
+    }
+
+    private String leerComoDataUrl(Uri u) {
+        try (InputStream in = getContentResolver().openInputStream(u)) {
+            ByteArrayOutputStream bo = new ByteArrayOutputStream();
+            byte[] buf = new byte[16384];
+            int n;
+            while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+            return "data:image/jpeg;base64," + Base64.encodeToString(bo.toByteArray(), Base64.NO_WRAP);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private void entregarFotoPendiente() {
+        if (fotoPendiente == null || web == null) return;
+        String f = fotoPendiente;
+        web.evaluateJavascript("window.fotoRecuperada ? (window.fotoRecuperada(" + JSONObject.quote(f) + "), 1) : 0", v -> {
+            if ("1".equals(v)) fotoPendiente = null;
+        });
     }
 
     // ------------------------------------------------------------ permisos
