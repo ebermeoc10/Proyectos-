@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clientes morosos · CONTROL360</title>
+<style>
+  :root { --fondo:#f4f6f9; --tarjeta:#fff; --texto:#2b3440; --suave:#6b7685; --borde:#e3e8ee;
+          --azul:#4a7bb7; --rojo:#c0564b; --ambar:#c9952e; --verde:#3f9d6b; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--fondo); color:var(--texto); }
+  header { background:var(--tarjeta); border-bottom:1px solid var(--borde); padding:14px 16px; display:flex; align-items:center; gap:10px; }
+  header a { color:var(--azul); text-decoration:none; font-size:14px; }
+  h1 { font-size:18px; margin:0; flex:1; }
+  main { max-width:900px; margin:0 auto; padding:14px; }
+  .filtros { background:var(--tarjeta); border:1px solid var(--borde); border-radius:12px; padding:14px; }
+  .fila { display:flex; gap:10px; flex-wrap:wrap; align-items:end; }
+  label { font-size:13px; color:var(--suave); display:flex; flex-direction:column; gap:4px; flex:1; min-width:130px; }
+  input { font-size:16px; padding:9px 10px; border:1px solid var(--borde); border-radius:8px; background:#fff; color:var(--texto); }
+  button { font-size:15px; padding:10px 14px; border-radius:8px; border:1px solid var(--borde); background:#fff; color:var(--texto); cursor:pointer; }
+  button.prim { background:var(--azul); border-color:var(--azul); color:#fff; }
+  .rapidos { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+  .rapidos button { font-size:13px; padding:7px 11px; border-radius:20px; }
+  .resumen { display:flex; gap:10px; margin:14px 0; }
+  .caja { flex:1; background:var(--tarjeta); border:1px solid var(--borde); border-radius:12px; padding:12px; }
+  .caja b { display:block; font-size:22px; }
+  .caja span { font-size:13px; color:var(--suave); }
+  .buscar { width:100%; margin-bottom:10px; }
+  .cli { background:var(--tarjeta); border:1px solid var(--borde); border-radius:12px; padding:12px 14px; margin-bottom:8px;
+         display:flex; gap:12px; align-items:center; }
+  .cli .info { flex:1; min-width:0; }
+  .cli .nom { font-weight:600; }
+  .cli .det { font-size:13px; color:var(--suave); margin-top:2px; }
+  .monto { text-align:right; }
+  .monto b { font-size:17px; color:var(--rojo); display:block; }
+  .dias { font-size:12px; padding:2px 8px; border-radius:10px; color:#fff; display:inline-block; margin-top:3px; }
+  .wa { background:var(--verde); border-color:var(--verde); color:#fff; padding:8px 10px; font-size:13px; text-decoration:none; border-radius:8px; white-space:nowrap; }
+  .vacio, .error { text-align:center; padding:30px 10px; color:var(--suave); }
+  .error { color:var(--rojo); }
+</style>
+</head>
+<body>
+<header>
+  <a href="/">← Inicio</a>
+  <h1>Clientes morosos</h1>
+</header>
+<main>
+  <div class="filtros">
+    <div class="fila">
+      <label>Desde <input type="date" id="desde"></label>
+      <label>Hasta <input type="date" id="hasta"></label>
+      <button class="prim" onclick="cargar()">Ver</button>
+    </div>
+    <div class="rapidos">
+      <button onclick="mes(0)">Este mes</button>
+      <button onclick="mes(-1)">Mes pasado</button>
+      <button onclick="mes(-2)">Hace 2 meses</button>
+      <button onclick="ultimos(90)">Últimos 3 meses</button>
+      <button onclick="anio()">Este año</button>
+    </div>
+  </div>
+
+  <div class="resumen">
+    <div class="caja"><b id="nClientes">–</b><span>clientes morosos</span></div>
+    <div class="caja"><b id="total">–</b><span>total adeudado</span></div>
+  </div>
+
+  <input class="buscar" id="q" placeholder="Buscar por nombre, teléfono o cédula" oninput="pintar()">
+  <div id="lista"></div>
+</main>
+
+<script>
+let datos = [];
+const $ = id => document.getElementById(id);
+const iso = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+const dinero = n => "$" + n.toFixed(2);
+
+function mes(delta) {
+  const h = new Date(), ini = new Date(h.getFullYear(), h.getMonth() + delta, 1);
+  const fin = delta === 0 ? h : new Date(h.getFullYear(), h.getMonth() + delta + 1, 0);
+  $("desde").value = iso(ini); $("hasta").value = iso(fin); cargar();
+}
+function ultimos(n) {
+  const h = new Date(); $("hasta").value = iso(h);
+  $("desde").value = iso(new Date(h.getTime() - n * 86400000)); cargar();
+}
+function anio() { const h = new Date(); $("desde").value = h.getFullYear() + "-01-01"; $("hasta").value = iso(h); cargar(); }
+
+async function cargar() {
+  $("lista").innerHTML = '<div class="vacio">Cargando…</div>';
+  try {
+    const r = await fetch("api?desde=" + $("desde").value + "&hasta=" + $("hasta").value, {credentials: "same-origin"});
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || "Error");
+    datos = j.clientes;
+    $("nClientes").textContent = datos.length;
+    $("total").textContent = dinero(j.total);
+    pintar();
+  } catch (e) {
+    $("lista").innerHTML = '<div class="error">' + e.message + '</div>';
+  }
+}
+
+function colorDias(d) { return d > 60 ? "var(--rojo)" : d > 15 ? "var(--ambar)" : "var(--azul)"; }
+
+function telWa(t) {
+  let n = (t || "").replace(/\D/g, "");
+  if (n.startsWith("0")) n = "593" + n.slice(1);
+  return n;
+}
+
+function pintar() {
+  const q = $("q").value.trim().toLowerCase();
+  const vis = datos.filter(c => !q || [c.nombre, c.telefono, c.cedula].join(" ").toLowerCase().includes(q));
+  if (!vis.length) { $("lista").innerHTML = '<div class="vacio">No hay clientes morosos en esas fechas 🎉</div>'; return; }
+  $("lista").innerHTML = vis.map(c => {
+    const n = telWa(c.telefono);
+    const msg = encodeURIComponent("Hola " + c.nombre + ", le saludamos de Orange.Net. Su servicio de internet registra un saldo pendiente de " + dinero(c.debe) + ". Por favor ayúdenos con su pago. ¡Gracias!");
+    const wa = n ? '<a class="wa" target="_blank" href="https://wa.me/' + n + '?text=' + msg + '">WhatsApp</a>' : "";
+    return '<div class="cli"><div class="info"><div class="nom">' + esc(c.nombre) + '</div>' +
+      '<div class="det">' + esc(c.telefono || "sin teléfono") + " · " + c.facturas + (c.facturas === 1 ? " factura" : " facturas") + '</div>' +
+      '<span class="dias" style="background:' + colorDias(c.dias) + '">' + c.dias + ' días</span></div>' +
+      '<div class="monto"><b>' + dinero(c.debe) + '</b></div>' + wa + '</div>';
+  }).join("");
+}
+function esc(s) { return String(s || "").replace(/[&<>"]/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[ch])); }
+
+mes(0);
+</script>
+</body>
+</html>
