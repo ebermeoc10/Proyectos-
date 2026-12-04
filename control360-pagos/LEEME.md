@@ -20,3 +20,14 @@ Cambia monto, forma de pago, código del comprobante y fecha.
 ```
 python prueba.py
 ```
+
+# Elegir qué meses paga (4-dic-2026)
+
+En **Registrar pago** (pantalla de deuda del cliente) aparece "¿Qué meses paga?" cuando el cliente
+debe 2 o más cuotas. Se marcan los meses, el valor se llena solo y el pago se aplica solo a esos meses.
+Sin marcar nada, sigue igual que antes (meses más antiguos primero).
+
+Cambios en PythonAnywhere (respaldos en `/home/Habita360/control360/pagos/`):
+- `client_debts.py`: `record_payment(..., only=None)` filtra las cuotas elegidas; `client_abono` pasa
+  `invoice_ids` del formulario. Respaldo: `client_debts_respaldo_meses.py`.
+- `templates/client_debt.html`: casillas de meses + script que suma el valor. Respaldo: `client_debt_respaldo_meses.html`.
