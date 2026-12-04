@@ -9,24 +9,17 @@ este mes, mes pasado, hace 2 meses, últimos 3 meses, este año).
 - **Solo lee** la base de CONTROL360: no cambia clientes, facturas ni pagos.
 - La columna de fecha de las facturas se busca sola (`due_date`, `period_start`, `issued_at`, `created_at`…).
 
-## Instalación en PythonAnywhere (pendiente)
+## Instalado en PythonAnywhere (4-dic-2026)
 
-1. Copiar `morosos.py` y `morosos.html` a `/home/Habita360/control360/morosos/`.
-2. Al final de `/var/www/habita360_pythonanywhere_com_wsgi.py`, junto al bloque de técnicos:
+- Archivos en `/home/Habita360/control360/morosos/` (`morosos.py`, `morosos.html`).
+- Bloque "CONTROL360 · Morosos por fechas" en `/var/www/habita360_pythonanywhere_com_wsgi.py`,
+  justo después del de técnicos (respaldo: `morosos/wsgi_respaldo_morosos.py`).
+- Menú: "Morosos por fechas" debajo de "Morosos" en `templates/_c360_menu.html`
+  (solo admins de Orange; respaldo: `_c360_menu_respaldo_morosos.html`).
+- Usa `invoices.due_date` (vencimiento) y excluye `client_service_status = 'retired'`.
+- Pantalla: https://habita360.pythonanywhere.com/morosos/
 
-```python
-# CONTROL360: clientes morosos por fechas
-import sys; sys.path.insert(0, "/home/Habita360/control360/morosos")
-import morosos
-morosos.configurar(ABRIR_BASE, 1, ES_ADMIN_ORANGE)   # las mismas que usa el bloque de técnicos
-application.register_blueprint(morosos.bp, url_prefix="/morosos")
-```
-
-3. Entrada "Morosos por fechas" en la sección de Clientes de `templates/_c360_menu.html`
-   (solo empresas cuyo nombre contiene "orange"), apuntando a `/morosos/`.
-4. Pulsar **Reload** en la pestaña Web.
-
-Para quitarlo: borrar ese bloque del WSGI y la entrada del menú, y recargar.
+Para quitarlo: devolver el WSGI y el menú a sus respaldos y pulsar **Reload**.
 
 ## Prueba
 
