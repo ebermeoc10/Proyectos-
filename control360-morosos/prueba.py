@@ -9,13 +9,17 @@ c = sqlite3.connect(ruta)
 c.executescript("""
 CREATE TABLE clients (id INTEGER PRIMARY KEY, company_id INT, name TEXT, phone TEXT, address TEXT, document TEXT, status TEXT);
 CREATE TABLE invoices (id INTEGER PRIMARY KEY, company_id INT, client_id INT, amount_cents INT, due_date TEXT);
+CREATE TABLE client_service_status (company_id INT, client_id INT, status TEXT);
+INSERT INTO client_service_status VALUES (1,2,'active');
 CREATE TABLE payments (id INTEGER PRIMARY KEY, company_id INT, invoice_id INT, amount_cents INT, voided_at TEXT);
 INSERT INTO clients VALUES (1,1,'Ana Pérez','0991111111','','0701','Activo'),
  (2,1,'Luis Mora','0992222222','','0702','Activo'),
  (3,1,'Retirado Uno','0993333333','','0703','Retirado'),
- (4,2,'Otra Empresa','0994444444','','0704','Activo');
+ (4,2,'Otra Empresa','0994444444','','0704','Activo'),
+ (5,1,'Retirado Dos','0995','','0705','');
+INSERT INTO client_service_status VALUES (1,5,'retired');
 INSERT INTO invoices VALUES (1,1,1,2000,'2026-11-14'),(2,1,1,2000,'2026-10-14'),
- (3,1,2,2500,'2026-11-05'),(4,1,3,2000,'2026-11-10'),(5,1,4,3000,'2026-11-10'),(6,1,2,2500,'2026-12-03');
+ (3,1,2,2500,'2026-11-05'),(4,1,3,2000,'2026-11-10'),(5,1,4,3000,'2026-11-10'),(6,1,2,2500,'2026-12-03'),(7,1,5,2000,'2026-11-02');
 INSERT INTO payments VALUES (1,1,2,2000,NULL),(2,1,3,1000,NULL),(3,1,3,1500,'2026-11-06');
 """)
 c.commit(); c.close()

@@ -139,8 +139,17 @@ def morosos(c, empresa, desde, hasta, hoy=None, gracia=2):
         d["atraso"] = max(d["atraso"], atraso)
         d["desde"] = min(d["desde"], fe)
 
+    retirados = set()
+    try:  # CONTROL360 guarda "Retirado" en client_service_status (status='retired')
+        retirados = {r[0] for r in c.execute(
+            "SELECT client_id FROM client_service_status WHERE company_id=? AND status='retired'", (empresa,))}
+    except sqlite3.Error:
+        pass
+
     out = []
     for cid, d in por_cli.items():
+        if cid in retirados:
+            continue
         sel = "id, name, phone, address, document" + (", %s AS estado" % col_e if col_e else "")
         r = c.execute("SELECT %s FROM clients WHERE id=? AND company_id=?" % sel, (cid, empresa)).fetchone()
         if r is None:
