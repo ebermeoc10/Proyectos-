@@ -31,3 +31,23 @@ Cambios en PythonAnywhere (respaldos en `/home/Habita360/control360/pagos/`):
 - `client_debts.py`: `record_payment(..., only=None)` filtra las cuotas elegidas; `client_abono` pasa
   `invoice_ids` del formulario. Respaldo: `client_debts_respaldo_meses.py`.
 - `templates/client_debt.html`: casillas de meses + script que suma el valor. Respaldo: `client_debt_respaldo_meses.html`.
+
+# Agregar mes: pago adelantado o mes no generado (8-dic-2026)
+
+`mes_adelantado.py` — página `/pagos/<empresa>/cliente/<cliente>/agregar-mes` con dos botones:
+**Agregar mes siguiente** (ej.: enero 2027, para cobrar por adelantado) y **Agregar mes anterior**
+(ej.: octubre 2026, cuando el cliente paga un mes que el sistema no generó). La cuota nueva copia la
+última mensualidad del cliente (valor y día de vencimiento). Luego se marca en "¿Qué meses paga?" y se
+registra un solo pago con un solo código. No deja duplicar meses. Solo super/admin. Auditoría `add_month_invoice`.
+
+## Pendiente de instalar en PythonAnywhere
+
+1. Copiar `mes_adelantado.py` a `/home/Habita360/control360/pagos/`.
+2. En el WSGI, junto al bloque de Corregir pagos:
+   `import mes_adelantado; mes_adelantado.configurar(app_modulo); application.register_blueprint(mes_adelantado.bp, url_prefix="/pagos")`
+3. En `templates/client_debt.html`, sobre "Registrar pago": enlace "Agregar mes (adelantado o anterior)"
+   a `/pagos/{{ cid }}/cliente/{{ client.id }}/agregar-mes` (respaldo antes de tocar).
+4. Revisar que la generación automática de mensualidades no cree otra vez un mes que ya existe
+   (debe buscar por cliente + mes de vencimiento o por la descripción).
+
+Prueba: `python prueba_mes.py`
