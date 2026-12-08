@@ -90,9 +90,15 @@ def agregar(c, cid, client_id, cual, uid):
         if (f["description"] or "").strip().lower() == desc.lower() or \
                 ((f["description"] or "").startswith("Mensualidad") and str(f["due_date"])[:7] == mes):
             raise ValueError("La cuota de %s %d ya existe." % (MESES[nueva.month - 1], nueva.year))
+    hay_mci = c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='monthly_client_invoices'").fetchone()
+    if hay_mci and c.execute("SELECT 1 FROM monthly_client_invoices WHERE company_id=? AND client_id=? AND period=?",
+                             (cid, client_id, mes)).fetchone():
+        raise ValueError("La cuota de %s %d ya existe." % (MESES[nueva.month - 1], nueva.year))
     fila = {k: v for k, v in base.items() if k != "id"}
     fila["description"] = desc
     fila["due_date"] = nueva.isoformat()
+    if "charge_id" in fila:
+        fila["charge_id"] = None  # no queda atada al cargo de la cuota copiada
     for k in PERIODO:  # si existe una columna de periodo, se ajusta con el mismo formato
         if k in fila and fila[k]:
             v = str(fila[k])
@@ -103,6 +109,10 @@ def agregar(c, cid, client_id, cual, uid):
     cols = list(fila)
     cur = c.execute("INSERT INTO invoices(%s) VALUES(%s)" % (",".join(cols), ",".join("?" * len(cols))),
                     [fila[k] for k in cols])
+    if hay_mci:
+        # la facturación automática del día 1 salta este mes: así no cobra dos veces
+        c.execute("INSERT INTO monthly_client_invoices(company_id,client_id,period,invoice_id) VALUES(?,?,?,?)",
+                  (cid, client_id, mes, cur.lastrowid))
     _m().audit(c, "add_month_invoice", "%s (cliente %s)" % (desc, client_id), cid)
     return cur.lastrowid, desc
 

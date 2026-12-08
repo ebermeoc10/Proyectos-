@@ -10,12 +10,14 @@ with db() as c:
     c.executescript("""
 CREATE TABLE users(id INTEGER PRIMARY KEY, company_id INT, role TEXT);
 CREATE TABLE clients(id INTEGER PRIMARY KEY, company_id INT, name TEXT);
-CREATE TABLE invoices(id INTEGER PRIMARY KEY, company_id INT, client_id INT, description TEXT, amount_cents INT, due_date TEXT, created_at TEXT);
+CREATE TABLE invoices(id INTEGER PRIMARY KEY, company_id INT, client_id INT, charge_id INT, description TEXT, amount_cents INT, due_date TEXT, period TEXT, created_at TEXT);
+CREATE TABLE monthly_client_invoices(company_id INT, client_id INT, period TEXT, invoice_id INT, PRIMARY KEY(company_id,client_id,period));
 CREATE TABLE audit(action TEXT, detail TEXT, company_id INT);
 INSERT INTO users VALUES (1,1,'admin'),(2,1,'cashier');
 INSERT INTO clients VALUES (159,1,'María'),(160,1,'Sin cuotas');
-INSERT INTO invoices VALUES (1,1,159,'Mensualidad · noviembre 2026',2500,'2026-11-01','x'),
-                            (2,1,159,'Mensualidad · diciembre 2026',2500,'2026-12-01','x');
+INSERT INTO invoices VALUES (1,1,159,NULL,'Mensualidad · noviembre 2026',2500,'2026-11-01','2026-11','x'),
+                            (2,1,159,NULL,'Mensualidad · diciembre 2026',2500,'2026-12-01','2026-12','x');
+INSERT INTO monthly_client_invoices VALUES (1,159,'2026-11',1),(1,159,'2026-12',2);
 """)
 app = Flask(__name__); app.secret_key = "x"
 quien = {"id": 1}
@@ -55,3 +57,8 @@ assert cl.post(U, data=dict(csrf="mal", cual="siguiente")).status_code == 400
 quien["id"] = 2; assert cl.get(U).status_code == 403
 quien["id"] = None; assert cl.get(U).status_code == 302
 print("TODO OK")
+
+# la facturación automática debe ver enero como ya generado, con su periodo bien puesto
+assert db().execute("SELECT period FROM invoices WHERE description='Mensualidad · enero 2027'").fetchone()[0] == "2027-01"
+assert db().execute("SELECT 1 FROM monthly_client_invoices WHERE client_id=159 AND period='2027-01'").fetchone()
+print("OK facturación automática no duplica enero")

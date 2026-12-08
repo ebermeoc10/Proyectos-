@@ -40,7 +40,10 @@ Cambios en PythonAnywhere (respaldos en `/home/Habita360/control360/pagos/`):
 última mensualidad del cliente (valor y día de vencimiento). Luego se marca en "¿Qué meses paga?" y se
 registra un solo pago con un solo código. No deja duplicar meses. Solo super/admin. Auditoría `add_month_invoice`.
 
-## Pendiente de instalar en PythonAnywhere
+La cuota nueva también se anota en `monthly_client_invoices`, así la facturación automática del día 1
+no vuelve a crear ese mes (antes de este arreglo habría cobrado enero dos veces).
+
+## Instalación en PythonAnywhere
 
 1. Copiar `mes_adelantado.py` a `/home/Habita360/control360/pagos/`.
 2. En el WSGI, junto al bloque de Corregir pagos:
